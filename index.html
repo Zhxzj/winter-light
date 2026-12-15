@@ -26,7 +26,7 @@ html,body{background:#030915;color:#fce4c6;margin:0}
  if(!window.crypto||!crypto.subtle){warn('请在系统浏览器里打开完整链接');return}
  const notice=setTimeout(()=>{caption.textContent='正在点亮星光…'},2400);
  // Pin recovery copies to the same immutable release. Never forward the URL fragment.
- const revision='9c0ddc0437eb09850130de1b952a377799632b9f';
+ const revision='';
  const paths=[''];
  if(location.hostname==='zhxzj.github.io' && /^[a-f0-9]{40}$/.test(revision)){
   paths.push('https://raw.githubusercontent.com/Zhxzj/winter-light/'+revision+'/',
@@ -45,7 +45,7 @@ html,body{background:#030915;color:#fce4c6;margin:0}
     const base=sources[index++],job=new AbortController();
     jobs.push(job);inFlight++;
     clearTimeout(timer);
-    if(index<sources.length)timer=setTimeout(start,path===song?3900:1450);
+    if(index<sources.length)timer=setTimeout(start,path===song?3900:path.startsWith('part-')?2750:1450);
     let watchdog;
     function ticking(){
      clearTimeout(watchdog);watchdog=setTimeout(()=>job.abort(),18000);
@@ -94,10 +94,10 @@ html,body{background:#030915;color:#fce4c6;margin:0}
  try{
   const secret=Uint8Array.from(hash[0].match(/../g),v=>parseInt(v,16));
   const key=await crypto.subtle.importKey('raw',secret,'AES-GCM',false,['decrypt']);
-  const plainScene='scene-10cb824c73dc17.bin';
+  const plainScene='scene-efabf1f0db1716.bin';
   const sceneBytes=async()=>{
    if(window.DecompressionStream)try{
-    const zipped=await load('compressed-061b931f3f8c4f.bin',key);
+    const zipped=await load('compressed-aae754370e1a31.bin',key);
     const body=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
     return new Response(body).arrayBuffer();
    }catch(err){if(err.name==='OperationError')throw err}
@@ -123,14 +123,69 @@ html,body{background:#030915;color:#fce4c6;margin:0}
   const style=document.createElement('style');style.textContent=pkg.styles;document.head.append(style);
   document.body.insertAdjacentHTML('beforeend',pkg.markup);
   const audio=document.getElementById('music');
+  const clips=["part-38f5f26e10cc44.bin","part-a316da9d25405d.bin","part-438b193b19da73.bin","part-86ba9148a894ab.bin","part-c6c8951c6aad6e.bin","part-9058e9fe3feb3d.bin","part-a63f675da616fe.bin","part-766e96656ca973.bin","part-c9b99b41c9d647.bin","part-63323fdc601710.bin","part-fc71ef932a19d5.bin","part-23f43bbdc7d958.bin","part-95a0575994d970.bin","part-7864ae75874798.bin","part-c6f010de6fba58.bin","part-9d97043657aa47.bin","part-9aa1a325b88e2c.bin","part-613424c0c27777.bin","part-1b8f32da696fde.bin","part-3401bb4bfe1c6d.bin","part-dfaf8b439ee187.bin","part-b4279cfe2d1718.bin"];
   let pending;
-  window.loadTrack=()=>pending||(pending=load(song,key).then(bytes=>{
-   audio.loop=true;
-   audio.src=URL.createObjectURL(new Blob([bytes],{type:'audio/mp4'}));
-   audio.load();
-  }).catch(e=>{pending=null;throw e}));
+  function whole(){
+   return pending||(pending=load(song,key).then(bytes=>{
+    audio.loop=true;audio.src=URL.createObjectURL(new Blob([bytes],{type:'audio/mp4'}));
+    audio.load();
+   }).catch(e=>{pending=null;throw e}));
+  }
+  window.loadTrack=whole;
+  const codec='audio/mp4; codecs="mp4a.40.2"';
+  const M=window.ManagedMediaSource||window.MediaSource;
+  async function streamSong(){
+   const source=new M();
+   const objectUrl=URL.createObjectURL(source);
+   let cursor=0,stopped=false;
+   const queue=clips.map(()=>({}));
+   const delay=ms=>new Promise(ok=>setTimeout(ok,ms));
+   async function fill(){
+    while(!stopped&&cursor<clips.length){
+     const i=cursor++;
+     let result;
+     for(let j=0;j<3&&!stopped;j++){
+      try{result=await load(clips[i],key);break}
+      catch{await delay(450*(j+1))}
+     }
+     queue[i].resolve(result);
+    }
+   }
+   try{
+    const opened=new Promise((ok,fail)=>{
+     const timer=setTimeout(()=>fail(Error('MediaSource unavailable')),6000);
+     source.addEventListener('sourceopen',()=>{clearTimeout(timer);ok()},{once:true});
+    });
+    audio.disableRemotePlayback=true;audio.src=objectUrl;
+    for(const part of queue)part.ready=new Promise(ok=>part.resolve=ok);
+    fill();fill();
+    await opened;
+    const buffer=source.addSourceBuffer(codec);
+    source.duration=235.64517;
+    for(const part of queue){
+     const bytes=await part.ready;
+     if(!bytes)throw Error('Interrupted audio');
+     await new Promise((ok,fail)=>{
+      const done=()=>{buffer.removeEventListener('error',failed);ok()};
+      const failed=()=>{buffer.removeEventListener('updateend',done);fail(Error('Audio decode'))};
+      buffer.addEventListener('updateend',done,{once:true});
+      buffer.addEventListener('error',failed,{once:true});
+      buffer.appendBuffer(bytes);
+     });
+    }
+    source.endOfStream();
+   }catch(e){
+    stopped=true;
+    const resume=!audio.paused,at=audio.currentTime;
+    audio.removeAttribute('src');URL.revokeObjectURL(objectUrl);
+    await whole();
+    if(at>0)audio.currentTime=at;
+    if(resume&&window.resumeWinterMusic)window.resumeWinterMusic();
+   }
+  }
   script(pkg.scene);
-  window.loadTrack().catch(()=>{});
+  if(M&&M.isTypeSupported?.(codec))streamSong().catch(()=>audio.dispatchEvent(new Event('error')));
+  else whole().catch(()=>{});
   document.querySelector('#prelude').remove();
  }catch(error){
   warn(error.name==='OperationError'?'请检查收到的链接是否完整':'星光还没到达，请检查网络后重试');
