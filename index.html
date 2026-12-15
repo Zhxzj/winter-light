@@ -26,7 +26,7 @@ html,body{background:#030915;color:#fce4c6;margin:0}
  if(!window.crypto||!crypto.subtle){warn('请在系统浏览器里打开完整链接');return}
  const notice=setTimeout(()=>{caption.textContent='正在点亮星光…'},2400);
  // Pin recovery copies to the same immutable release. Never forward the URL fragment.
- const revision='';
+ const revision='fce2fc5d275eb70abe12bf49d4252fd5ffaa100c';
  const paths=[''];
  if(location.hostname==='zhxzj.github.io' && /^[a-f0-9]{40}$/.test(revision)){
   paths.push('https://raw.githubusercontent.com/Zhxzj/winter-light/'+revision+'/',
