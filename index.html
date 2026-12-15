@@ -25,44 +25,89 @@ html,body{background:#030915;color:#fce4c6;margin:0}
  if(!hash){caption.textContent='请用收到的完整链接打开';return}
  if(!window.crypto||!crypto.subtle){warn('请在系统浏览器里打开完整链接');return}
  const notice=setTimeout(()=>{caption.textContent='正在点亮星光…'},2400);
- async function download(path){
-  for(let attempt=0;attempt<2;attempt++){
-   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),attempt?36000:17000);
-   try{
-    const response=await fetch(path,{credentials:'omit',signal:abort.signal,cache:attempt?'reload':'default'});
-    if(!response.ok)throw Error(String(response.status));
-    return await response.arrayBuffer();
-   }catch(error){if(attempt)throw error}finally{clearTimeout(timer)}
-  }
+ // Pin recovery copies to the same immutable release. Never forward the URL fragment.
+ const revision='dad065cff674e9be4d578b023690bfd807020bcf';
+ const paths=[''];
+ if(location.hostname==='zhxzj.github.io' && /^[a-f0-9]{40}$/.test(revision)){
+  paths.push('https://raw.githubusercontent.com/Zhxzj/winter-light/'+revision+'/',
+             'https://cdn.jsdelivr.net/gh/Zhxzj/winter-light@'+revision+'/');
  }
- async function unpack(path,key){
-  const file=await download(path);
-  return crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(file,0,12)},key,new Uint8Array(file,12));
+ const libraryHash='FwxnifQyF8lrMXD0tC+v4TXef3zUhJekIY+XV+4dSfo=';
+ const song='track-9f3b5550792b01.bin';
+ let preferred='';
+ function load(path,key){
+  const sources=[preferred,...paths.filter(x=>x!==preferred)];
+  return new Promise((resolve,reject)=>{
+   let settled=false,index=0,inFlight=0,timer;
+   const jobs=[];
+   async function start(){
+    if(settled||index>=sources.length)return;
+    const base=sources[index++],job=new AbortController();
+    jobs.push(job);inFlight++;
+    clearTimeout(timer);
+    if(index<sources.length)timer=setTimeout(start,path===song?4200:1950);
+    let watchdog;
+    function ticking(){
+     clearTimeout(watchdog);watchdog=setTimeout(()=>job.abort(),18000);
+    }
+    ticking();
+    try{
+     const response=await fetch(base+path,{credentials:'omit',referrerPolicy:'no-referrer',signal:job.signal});
+     if(!response.ok)throw Error(String(response.status));
+     let file;
+     if(response.body&&response.body.getReader){
+      const stream=response.body.getReader(),parts=[];
+      while(true){
+       const chunk=await stream.read();
+       if(chunk.done)break;
+       parts.push(chunk.value);ticking();
+      }
+      file=await new Blob(parts).arrayBuffer();
+     }else file=await response.arrayBuffer();
+     if(settled)return;
+     let bytes;
+     if(key){
+      bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(file,0,12)},key,new Uint8Array(file,12));
+     }else{
+      const hash=await crypto.subtle.digest('SHA-256',file);
+      if(btoa(String.fromCharCode(...new Uint8Array(hash)))!==libraryHash)throw Error('Integrity');
+      bytes=file;
+     }
+     if(settled)return;
+     settled=true;clearTimeout(timer);
+     jobs.forEach(j=>{if(j!==job)j.abort()});
+     if(path!=='three.min.js')preferred=base;
+     resolve(bytes);
+    }catch(error){
+     if(settled)return;
+     inFlight--;
+     if(index<sources.length)start();
+     else if(!inFlight)reject(error);
+    }finally{clearTimeout(watchdog)}
+   }
+   start();
+  });
  }
- function script(name,source){
-  return new Promise((ok,fail)=>{
-   const el=document.createElement('script');
-   if(name){el.src=name;el.onload=ok;el.onerror=fail}
-   else el.textContent=source;
-   document.body.append(el);if(!name)ok();
-  })
+ function script(source){
+  const el=document.createElement('script');el.textContent=source;document.body.append(el);
  }
  try{
   const secret=Uint8Array.from(hash[0].match(/../g),v=>parseInt(v,16));
   const key=await crypto.subtle.importKey('raw',secret,'AES-GCM',false,['decrypt']);
-  const [payload]=await Promise.all([unpack('scene-bfdb25a833ea5d.bin',key),script('three.min.js')]);
+  const [payload,library]=await Promise.all([load('scene-bfdb25a833ea5d.bin',key),load('three.min.js')]);
   const pkg=JSON.parse(new TextDecoder().decode(payload));
+  script(new TextDecoder().decode(library));
   const style=document.createElement('style');style.textContent=pkg.styles;document.head.append(style);
   document.body.insertAdjacentHTML('beforeend',pkg.markup);
   const audio=document.getElementById('music');
   let pending;
-  window.loadTrack=()=>pending||(pending=unpack('track-9f3b5550792b01.bin',key).then(bytes=>{
+  window.loadTrack=()=>pending||(pending=load(song,key).then(bytes=>{
    audio.loop=true;
    audio.src=URL.createObjectURL(new Blob([bytes],{type:'audio/mp4'}));
    audio.load();
   }).catch(e=>{pending=null;throw e}));
   window.loadTrack().catch(()=>{});
-  await script('',pkg.scene);
+  script(pkg.scene);
   document.querySelector('#prelude').remove();
  }catch(error){
   warn(error.name==='OperationError'?'请检查收到的链接是否完整':'星光还没到达，请检查网络后重试');
