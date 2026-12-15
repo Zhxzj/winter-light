@@ -26,7 +26,7 @@ html,body{background:#030915;color:#fce4c6;margin:0}
  if(!window.crypto||!crypto.subtle){warn('请在系统浏览器里打开完整链接');return}
  const notice=setTimeout(()=>{caption.textContent='正在点亮星光…'},2400);
  // Pin recovery copies to the same immutable release. Never forward the URL fragment.
- const revision='f349e6da30945ae429c6f8009c88150fd0acf171';
+ const revision='';
  const paths=[''];
  if(location.hostname==='zhxzj.github.io' && /^[a-f0-9]{40}$/.test(revision)){
   paths.push('https://raw.githubusercontent.com/Zhxzj/winter-light/'+revision+'/',
@@ -94,10 +94,10 @@ html,body{background:#030915;color:#fce4c6;margin:0}
  try{
   const secret=Uint8Array.from(hash[0].match(/../g),v=>parseInt(v,16));
   const key=await crypto.subtle.importKey('raw',secret,'AES-GCM',false,['decrypt']);
-  const plainScene='scene-efabf1f0db1716.bin';
+  const plainScene='scene-fee6c326cfedc6.bin';
   const sceneBytes=async()=>{
    if(window.DecompressionStream)try{
-    const zipped=await load('compressed-aae754370e1a31.bin',key);
+    const zipped=await load('compressed-cd2c4b63659010.bin',key);
     const body=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
     return new Response(body).arrayBuffer();
    }catch(err){if(err.name==='OperationError')throw err}
