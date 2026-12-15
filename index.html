@@ -26,7 +26,7 @@ html,body{background:#030915;color:#fce4c6;margin:0}
  if(!window.crypto||!crypto.subtle){warn('请在系统浏览器里打开完整链接');return}
  const notice=setTimeout(()=>{caption.textContent='正在点亮星光…'},2400);
  // Pin recovery copies to the same immutable release. Never forward the URL fragment.
- const revision='dad065cff674e9be4d578b023690bfd807020bcf';
+ const revision='';
  const paths=[''];
  if(location.hostname==='zhxzj.github.io' && /^[a-f0-9]{40}$/.test(revision)){
   paths.push('https://raw.githubusercontent.com/Zhxzj/winter-light/'+revision+'/',
@@ -45,14 +45,14 @@ html,body{background:#030915;color:#fce4c6;margin:0}
     const base=sources[index++],job=new AbortController();
     jobs.push(job);inFlight++;
     clearTimeout(timer);
-    if(index<sources.length)timer=setTimeout(start,path===song?4200:1950);
+    if(index<sources.length)timer=setTimeout(start,path===song?3900:1450);
     let watchdog;
     function ticking(){
      clearTimeout(watchdog);watchdog=setTimeout(()=>job.abort(),18000);
     }
     ticking();
     try{
-     const response=await fetch(base+path,{credentials:'omit',referrerPolicy:'no-referrer',signal:job.signal});
+     const response=await fetch(base+path,{credentials:'omit',cache:path==='three.min.js'?'default':'force-cache',referrerPolicy:'no-referrer',signal:job.signal});
      if(!response.ok)throw Error(String(response.status));
      let file;
      if(response.body&&response.body.getReader){
@@ -94,7 +94,30 @@ html,body{background:#030915;color:#fce4c6;margin:0}
  try{
   const secret=Uint8Array.from(hash[0].match(/../g),v=>parseInt(v,16));
   const key=await crypto.subtle.importKey('raw',secret,'AES-GCM',false,['decrypt']);
-  const [payload,library]=await Promise.all([load('scene-bfdb25a833ea5d.bin',key),load('three.min.js')]);
+  const plainScene='scene-10cb824c73dc17.bin';
+  const sceneBytes=async()=>{
+   if(window.DecompressionStream)try{
+    const zipped=await load('compressed-061b931f3f8c4f.bin',key);
+    const body=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(body).arrayBuffer();
+   }catch(err){if(err.name==='OperationError')throw err}
+   return load(plainScene,key);
+  };
+  const mainAssets=Promise.all([sceneBytes(),load('three.min.js')]);
+  const aspect=matchMedia('(max-aspect-ratio:9/10)'),cache={};
+  function landscape(){
+   const name=aspect.matches?'portrait-fa8146f2668fc0.bin':'landscape-cd707bca24909e.bin';
+   if(!cache[name])cache[name]=load(name,key).then(data=>URL.createObjectURL(new Blob([data],{type:'image/webp'})));
+   const task=cache[name];
+   task.then(url=>{
+    if((aspect.matches?'portrait':'landscape')===name.split('-')[0])
+     document.documentElement.style.setProperty('--winter','url('+url+')');
+   }).catch(()=>{delete cache[name]});
+  }
+  landscape();
+  aspect.addListener(landscape);
+  window.addEventListener('online',landscape);
+  const [payload,library]=await mainAssets;
   const pkg=JSON.parse(new TextDecoder().decode(payload));
   script(new TextDecoder().decode(library));
   const style=document.createElement('style');style.textContent=pkg.styles;document.head.append(style);
@@ -106,8 +129,8 @@ html,body{background:#030915;color:#fce4c6;margin:0}
    audio.src=URL.createObjectURL(new Blob([bytes],{type:'audio/mp4'}));
    audio.load();
   }).catch(e=>{pending=null;throw e}));
-  window.loadTrack().catch(()=>{});
   script(pkg.scene);
+  window.loadTrack().catch(()=>{});
   document.querySelector('#prelude').remove();
  }catch(error){
   warn(error.name==='OperationError'?'请检查收到的链接是否完整':'星光还没到达，请检查网络后重试');
