@@ -26,7 +26,7 @@ html,body{background:#030915;color:#fce4c6;margin:0}
  if(!window.crypto||!crypto.subtle){warn('请在系统浏览器里打开完整链接');return}
  const notice=setTimeout(()=>{caption.textContent='正在点亮星光…'},2400);
  // Pin recovery copies to the same immutable release. Never forward the URL fragment.
- const revision='fce2fc5d275eb70abe12bf49d4252fd5ffaa100c';
+ const revision='';
  const paths=[''];
  if(location.hostname==='zhxzj.github.io' && /^[a-f0-9]{40}$/.test(revision)){
   paths.push('https://raw.githubusercontent.com/Zhxzj/winter-light/'+revision+'/',
@@ -94,10 +94,10 @@ html,body{background:#030915;color:#fce4c6;margin:0}
  try{
   const secret=Uint8Array.from(hash[0].match(/../g),v=>parseInt(v,16));
   const key=await crypto.subtle.importKey('raw',secret,'AES-GCM',false,['decrypt']);
-  const plainScene='scene-fee6c326cfedc6.bin';
+  const plainScene='scene-d2c908243b2b74.bin';
   const sceneBytes=async()=>{
    if(window.DecompressionStream)try{
-    const zipped=await load('compressed-cd2c4b63659010.bin',key);
+    const zipped=await load('compressed-0352169cfdc473.bin',key);
     const body=new Blob([zipped]).stream().pipeThrough(new DecompressionStream('gzip'));
     return new Response(body).arrayBuffer();
    }catch(err){if(err.name==='OperationError')throw err}
@@ -183,6 +183,17 @@ html,body{background:#030915;color:#fce4c6;margin:0}
     if(resume&&window.resumeWinterMusic)window.resumeWinterMusic();
    }
   }
+  // Plaintext photos exist only in the recipient's browser after authentication.
+  const pictures=new Map();
+  window.resolveGiftImage=src=>{
+   if(!Object.prototype.hasOwnProperty.call(pkg.album,src))return Promise.reject(Error('Unknown photo'));
+   if(!pictures.has(src)){
+    pictures.set(src,load(pkg.album[src],key)
+     .then(bytes=>URL.createObjectURL(new Blob([bytes],{type:'image/webp'})))
+     .catch(e=>{pictures.delete(src);throw e}));
+   }
+   return pictures.get(src);
+  };
   script(pkg.scene);
   if(M&&M.isTypeSupported?.(codec))streamSong().catch(()=>audio.dispatchEvent(new Event('error')));
   else whole().catch(()=>{});
