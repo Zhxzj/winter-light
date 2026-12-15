@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#020815">
+<meta name="robots" content="noindex,nofollow,noarchive,noimageindex">
+<title>Merry Christmas · 给你的圣诞树</title>
+<link rel="icon" href="data:,">
+<style>
+html,body{background:#030915;color:#fce4c6;margin:0}
+#prelude{text-align:center;position:fixed;inset:0;display:grid;place-content:center;gap:16px;font:15px Georgia,serif;letter-spacing:2px;background:radial-gradient(ellipse,#101d32,transparent 63%)}
+#prelude div{color:#fff7e7;text-shadow:0 0 20px #ffd69b,0 0 65px #ffd69b;font-size:44px;animation:light 1.7s infinite alternate ease-in-out}
+#prelude button{color:#fff2d2;background:none;padding:12px;border:1px solid #ffffff66}
+@keyframes light{from{opacity:.42;transform:scale(.8)}to{opacity:1;transform:scale(1.03)}}
+</style>
+</head><body>
+<div id="prelude"><div>✦</div><span id="caption"></span><button hidden onclick="location.reload()">再试一次</button></div>
+<script>
+(async()=>{
+ const caption=document.querySelector('#caption');
+ const warn=message=>{caption.textContent=message;document.querySelector('#prelude button').hidden=false};
+ const hash=location.hash.slice(1).match(/^[a-f0-9]{32}/i);
+ if(!hash){caption.textContent='请用收到的完整链接打开';return}
+ if(!window.crypto||!crypto.subtle){warn('请在系统浏览器里打开完整链接');return}
+ const notice=setTimeout(()=>{caption.textContent='正在点亮星光…'},2400);
+ async function download(path){
+  for(let attempt=0;attempt<2;attempt++){
+   const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),attempt?36000:17000);
+   try{
+    const response=await fetch(path,{credentials:'omit',signal:abort.signal,cache:attempt?'reload':'default'});
+    if(!response.ok)throw Error(String(response.status));
+    return await response.arrayBuffer();
+   }catch(error){if(attempt)throw error}finally{clearTimeout(timer)}
+  }
+ }
+ async function unpack(path,key){
+  const file=await download(path);
+  return crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(file,0,12)},key,new Uint8Array(file,12));
+ }
+ function script(name,source){
+  return new Promise((ok,fail)=>{
+   const el=document.createElement('script');
+   if(name){el.src=name;el.onload=ok;el.onerror=fail}
+   else el.textContent=source;
+   document.body.append(el);if(!name)ok();
+  })
+ }
+ try{
+  const secret=Uint8Array.from(hash[0].match(/../g),v=>parseInt(v,16));
+  const key=await crypto.subtle.importKey('raw',secret,'AES-GCM',false,['decrypt']);
+  const [payload]=await Promise.all([unpack('scene-bfdb25a833ea5d.bin',key),script('three.min.js')]);
+  const pkg=JSON.parse(new TextDecoder().decode(payload));
+  const style=document.createElement('style');style.textContent=pkg.styles;document.head.append(style);
+  document.body.insertAdjacentHTML('beforeend',pkg.markup);
+  const audio=document.getElementById('music');
+  let pending;
+  window.loadTrack=()=>pending||(pending=unpack('track-9f3b5550792b01.bin',key).then(bytes=>{
+   audio.loop=true;
+   audio.src=URL.createObjectURL(new Blob([bytes],{type:'audio/mp4'}));
+   audio.load();
+  }).catch(e=>{pending=null;throw e}));
+  window.loadTrack().catch(()=>{});
+  await script('',pkg.scene);
+  document.querySelector('#prelude').remove();
+ }catch(error){
+  warn(error.name==='OperationError'?'请检查收到的链接是否完整':'星光还没到达，请检查网络后重试');
+ }finally{ clearTimeout(notice) }
+})();
+</script>
+</body></html>
